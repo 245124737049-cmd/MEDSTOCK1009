@@ -1,60 +1,63 @@
-# MEDSTOCK 3.0 — Portal development branch
+# MEDSTOCK 3.0 — Development setup
 
-This branch is an additive development layer. It does not replace the existing MEDSTOCK pharmacy workspace or automatically deploy to GitHub Pages.
+This is a development branch for the full MEDSTOCK 3.0 build. It does **not** replace the current live pharmacy workspace and does not change the GitHub Pages publishing branch.
 
-## Current entry points
+## Application entry points
 
-- `index.html` — existing pharmacy workspace (admin / billing / inventory)
-- `customer.html` — customer catalogue, order request and order history
-- `driver.html` — assigned delivery jobs, status updates, one-time GPS sharing and OTP completion
+- `index.html` — existing pharmacy workspace. It still uses the legacy anonymous-user `medstock_workspace` JSONB model.
+- `admin.html` — new normalized pharmacy operations portal: pharmacy setup, public/delivery settings, batch intake, customer order review, driver membership/assignment, location-sharing control and OTP issuance.
+- `customer.html` — public pharmacy discovery, catalogue, pickup/delivery selection, customer order request and order tracking.
+- `driver.html` — assigned delivery jobs, validated status transitions, explicit GPS sharing and OTP completion.
 
-## Existing data and storage
+The old pharmacy workspace and the new normalized portal data are not yet migrated or synchronized. They must be treated as separate datasets until a tested migration is delivered.
 
-The existing pharmacy workspace still uses `public.medstock_workspace` (one JSONB document per anonymous Supabase user). The new normalized schema is separate and additive. No automatic migration of legacy inventory, customers or invoices into normalized tables is performed by this branch. Do not delete the legacy table or anonymous auth until a separately tested data migration and recovery plan exist.
+## Supabase setup — development project only
 
-## Supabase setup — do not skip
-
-1. Make a fresh Supabase backup first.
-2. In Supabase SQL Editor, review and run `supabase/migrations/202612020001_medstock3_core.sql`.
-3. Review and run `supabase/migrations/202612020002_medstock3_portal_rpcs.sql`.
-4. In Authentication → Providers, enable Email OTP / magic links.
-5. Add the deployed GitHub Pages URLs to Authentication → URL Configuration → Redirect URLs. Include the exact customer and driver page URLs, for example:
+1. Create or select a **separate development Supabase project**. Do not experiment on the production database.
+2. Back up the project before applying any migration.
+3. In Supabase SQL Editor, review and run these migrations in numeric order. Do not skip or reorder them:
+   - `202612020001_medstock3_core.sql`
+   - `202612020002_medstock3_portal_rpcs.sql`
+   - `202612020003_medstock3_table_grants.sql`
+   - `202612020004_atomic_customer_orders.sql`
+   - `202612020005_public_pickup_directory.sql`
+   - `202612020006_pharmacy_operations_rpcs.sql`
+   - `202612020007_pharmacy_settings.sql`
+   - `202612020008_security_and_pos_hardening.sql`
+   - `202612020009_rpc_only_write_grants.sql`
+   - `202612020010_delivery_privacy_fixes.sql`
+   - `202612020011_advanced_operations_schema.sql`
+   - `202612020012_advanced_operations_rpcs.sql`
+4. In Supabase Authentication, enable Email OTP / magic links.
+5. Add the exact deployed portal URLs to Authentication → URL Configuration → Redirect URLs:
+   - `https://245124737049-cmd.github.io/MEDSTOCK1009/admin.html`
    - `https://245124737049-cmd.github.io/MEDSTOCK1009/customer.html`
    - `https://245124737049-cmd.github.io/MEDSTOCK1009/driver.html`
-6. Create a pharmacy record and owner membership in the normalized schema before making it publicly discoverable. Use a real authenticated owner's user UUID, not a service-role key in browser code.
+   For local testing, add the local HTTPS/localhost URLs you actually use.
+6. Open `admin.html`, sign in with a staff Auth account, and create the pharmacy. The initial pharmacy is private.
+7. Add medicine batches. Check medicine name, batch, expiry, quantity, purchase cost and selling price carefully.
+8. Enable public listing only after confirming the catalogue. Enable home delivery only if the pharmacy provides it.
+9. Create driver Auth accounts in Supabase Authentication. Copy each driver's Auth user UUID, then add that driver from the pharmacy admin portal.
+10. Test customer ordering, order review, driver assignment, location sharing and OTP delivery with disposable accounts and stock.
 
-Example owner provisioning SQL (replace the values; run only after confirming the user UUID and pharmacy details):
+## Important data and security rules
 
-```sql
--- First create the pharmacy; keep is_public=false until catalogue details are reviewed.
-insert into public.pharmacies (name, owner_user_id, address, delivery_enabled, is_public)
-values ('YOUR PHARMACY NAME', 'YOUR_AUTH_USER_UUID', 'YOUR PHARMACY ADDRESS', true, false)
-returning id;
+- The browser uses only the Supabase project URL and publishable/anon key. Never put a service-role or secret key in HTML, JavaScript, GitHub, or ChatGPT.
+- Normalized pharmacy data is written through role-checked transactional database functions. Do not add direct browser writes to stock, orders, invoices, deliveries or audit records.
+- Customer order prices are recalculated by the database; a customer request does not reserve stock or become a completed sale until pharmacy staff process it.
+- Expired, recalled and quarantined batches must not be sold.
+- Driver GPS is shared only through explicit driver action and can be stopped by authorised pharmacy staff. Continuous background tracking is not implemented.
+- The medicine reference area is informational only; the system must not prescribe or calculate patient-specific dosage.
+- The current live site remains on `main`. This branch is not deployed until the owner reviews and approves the PR.
 
--- Then use the returned pharmacy UUID and same owner UUID:
-insert into public.pharmacy_members (pharmacy_id, user_id, role)
-values ('RETURNED_PHARMACY_UUID', 'YOUR_AUTH_USER_UUID', 'owner');
-```
+## Advanced database foundations
 
-Only set `is_public=true` after the pharmacy owner confirms the public listing and delivery configuration. The public catalogue RPC exposes medicine names, category/brand and minimum selling price for available, non-expired batches; it does not expose purchase price or batch quantities.
+The advanced operations migrations add backend schema and RPC foundations for purchase orders/receiving, branch stock transfers, batch recalls, sales returns/refunds, expenses, loyalty points, staff attendance and reminders. Their complete user-interface screens and end-to-end workflows are still being built and tested.
 
-## Important current limitations
+## Verification status
 
-- The legacy pharmacy workspace and normalized portal schema are not yet connected by a tested migration. Pharmacy admin users still use the legacy JSON workspace.
-- The customer portal can list only normalized pharmacies with `is_public=true` and `delivery_enabled=true`. It submits order requests; pharmacy acceptance/fulfilment UI is still to be built.
-- Driver sign-in uses email magic links. A pharmacy owner/admin must provision the driver's Auth account and `pharmacy_members` row with role `driver`, create a delivery, and assign `driver_user_id`. A dedicated admin assignment screen is still required.
-- Driver location is shared only when the driver explicitly taps “Share my current location once”. It is not continuous background GPS or guaranteed live tracking.
-- The customer tracking view can show the last location only while the delivery's `location_sharing` flag is true. A pharmacy admin assignment/control screen to enable and stop sharing is still required.
-- Delivery completion requires an OTP generated by the secured `create_delivery_otp` RPC. A pharmacy-side screen to generate and securely communicate that OTP is still required.
-- Automated SMS, WhatsApp, payments, prescription validation, GST compliance, and clinical medicine advice are not implemented.
-- The Supabase SQL migration has not been run against the live project, and the portals have not yet passed an end-to-end test against your Supabase account.
+GitHub Actions checks JavaScript syntax, parses SQL migrations and scans frontend files for service-role/secret markers. These static checks do not execute SQL against Supabase and do not replace browser end-to-end tests. See `tests/MEDSTOCK-3-ACCEPTANCE-TESTS.md` for the acceptance checklist.
 
-## Safety and secrets
+## Free-tier and integration limits
 
-- The frontend must contain only the Supabase project URL and publishable/anon key.
-- Never paste a Supabase service-role key into ChatGPT, HTML, JavaScript or GitHub Pages.
-- Keep the legacy workspace and existing live site intact until backup, migration, account provisioning and acceptance tests are complete.
-
-## Deploying this development branch
-
-The GitHub Pages site currently follows the repository's configured publishing branch. These changes are on `medstock3-development`, not `main`. Review the branch first and merge via a pull request only after Supabase setup and tests. Do not change the Pages publishing source until the owner explicitly approves the release.
+GitHub Pages and Supabase free-tier quotas apply. OpenStreetMap-compatible map links have provider fair-use limits. Automated SMS, WhatsApp, payment gateway, external supplier, prescription validation, GST filing, continuous background GPS and paid AI integrations are not configured by this branch. Do not represent an unconfigured integration as live.
