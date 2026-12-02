@@ -4,3 +4,9 @@
 @media(max-width:900px){.sidebar{width:205px}.main{margin-left:205px;width:calc(100% - 205px);padding:0 20px 35px}.stats{grid-template-columns:1fr 1fr}.supplier-grid,.reference-grid{grid-template-columns:1fr 1fr}}@media(max-width:650px){.sidebar{position:static;width:100%;height:auto;padding:12px}.app{display:block}.side-brand{display:none}.pharmacy-chip{margin:0 0 9px}.sidebar nav{display:flex;overflow:auto}.nav{white-space:nowrap;padding:9px}.nav span{font-size:10px}.side-bottom{display:none}.main{margin:0;width:100%;padding:0 13px 30px}.topbar{height:70px}.grid-two,.billing-layout{grid-template-columns:1fr}.supplier-grid,.reference-grid{grid-template-columns:1fr}.welcome{padding:22px}.welcome h1{font-size:20px}.welcome-icon{display:none}.setup-card{padding:28px 22px}.section-intro{align-items:flex-start}.section-intro .primary{font-size:10px;padding:10px}.toolbar{flex-direction:column}.toolbar input,.toolbar select{max-width:none}}
 
 .delivery-tools{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}.delivery-tools p{font-size:11px;color:var(--muted);margin:5px 0 0}.delivery-summary{background:#e7f5f3;color:#087e79;padding:9px 12px;border-radius:30px;font-size:10px;font-weight:700}.external-search{font-size:10px;color:#087e79;font-weight:700;text-decoration:none}.external-search:hover{text-decoration:underline}
+
+/* MEDSTOCK 3.0 additional module styling */
+#insightForm.toolbar{align-items:center}#insightForm input{max-width:none;flex:1}
+#expiryRescueRows .cart-item{align-items:center;gap:12px}
+#dispatchRows td{vertical-align:middle}
+@media(max-width:650px){#insightForm.toolbar{flex-direction:column}#insightForm button{width:100%}}
