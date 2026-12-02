@@ -1,0 +1,42 @@
+name: MEDSTOCK static checks
+on:
+  push:
+    branches: [main, medstock3-development]
+  pull_request:
+    branches: [main]
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check app.js
+          node --check admin.js
+          node --check customer.js
+          node --check driver.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL parser
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Parse all SQL migrations
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql
+          files = sorted(Path('supabase/migrations').glob('*.sql'))
+          assert files, 'No SQL migrations found'
+          for path in files:
+              parse_sql(path.read_text(encoding='utf-8'))
+              print(f'OK {path}')
+          PY
+      - name: Verify frontend does not contain a service-role key
+        run: |
+          if grep -RniE 'service_role|sb_secret_' --include='*.html' --include='*.js' .; then
+            echo "A service-role/secret key marker was found in frontend source."
+            exit 1
+          fi
