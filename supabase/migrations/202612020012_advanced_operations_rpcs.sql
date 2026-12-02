@@ -32,7 +32,7 @@ $$;
 create or replace function public.admin_receive_purchase_order(p_purchase_order_id uuid,p_receipts jsonb)
 returns void language plpgsql security definer set search_path=public,pg_temp
 as $$
-declare v_po public.purchase_orders%rowtype; v_item public.purchase_order_items%rowtype; v_json jsonb;
+declare v_po public.purchase_orders%rowtype; v_item public.purchase_order_items%rowtype; v_json jsonb; v_existing public.medicine_batches%rowtype;
  v_item_id uuid; v_qty integer; v_batch_no text; v_expiry date; v_batch_id uuid; v_status text; v_all_received boolean;
 begin
  select * into v_po from public.purchase_orders where id=p_purchase_order_id for update;
@@ -48,16 +48,20 @@ begin
   if v_qty is null or v_qty<1 or v_qty>(v_item.ordered_quantity-v_item.received_quantity) then raise exception 'Received quantity exceeds outstanding purchase quantity'; end if;
   if v_batch_no is null or v_batch_no='' or v_expiry is null then raise exception 'Batch number and expiry are required'; end if;
   v_status:=case when v_expiry<current_date then 'quarantined' else 'available' end;
-  select id into v_batch_id from public.medicine_batches
+  select * into v_existing from public.medicine_batches
    where pharmacy_id=v_po.pharmacy_id and branch_id is not distinct from v_po.branch_id
      and medicine_id=v_item.medicine_id and batch_number=v_batch_no for update;
-  if v_batch_id is null then
+  if not found then
    insert into public.medicine_batches(pharmacy_id,branch_id,medicine_id,batch_number,expiry_date,quantity,purchase_price,selling_price,status)
    values(v_po.pharmacy_id,v_po.branch_id,v_item.medicine_id,v_batch_no,v_expiry,v_qty,v_item.unit_cost,v_item.selling_price,v_status)
    returning id into v_batch_id;
   else
+   if v_existing.expiry_date<>v_expiry or v_existing.purchase_price<>v_item.unit_cost or v_existing.selling_price<>v_item.selling_price then
+    raise exception 'Existing batch number has different expiry or price details';
+   end if;
+   v_batch_id:=v_existing.id;
    update public.medicine_batches set quantity=quantity+v_qty,
-     status=case when status in ('recalled','damaged','disposed') then status when v_expiry<current_date then 'quarantined' else 'available' end
+     status=case when status in ('recalled','quarantined','damaged','disposed') then status when v_expiry<current_date then 'quarantined' else 'available' end
    where id=v_batch_id;
   end if;
   update public.purchase_order_items set received_quantity=received_quantity+v_qty where id=v_item.id;
@@ -74,7 +78,7 @@ $$;
 create or replace function public.admin_transfer_stock(p_pharmacy_id uuid,p_from_branch_id uuid,p_to_branch_id uuid,p_batch_id uuid,p_quantity integer,p_notes text default null)
 returns uuid language plpgsql security definer set search_path=public,pg_temp
 as $$
-declare v_batch public.medicine_batches%rowtype; v_dest uuid; v_transfer uuid;
+declare v_batch public.medicine_batches%rowtype; v_dest_batch public.medicine_batches%rowtype; v_dest uuid; v_transfer uuid;
 begin
  if not public.has_pharmacy_role(p_pharmacy_id,array['owner','admin','inventory']) then raise exception 'Not authorised to transfer stock'; end if;
  if p_quantity is null or p_quantity<1 then raise exception 'Transfer quantity must be positive'; end if;
@@ -84,12 +88,17 @@ begin
  if not found or v_batch.status<>'available' or v_batch.expiry_date<current_date then raise exception 'Source batch is unavailable'; end if;
  if v_batch.quantity<p_quantity then raise exception 'Insufficient source stock'; end if;
  update public.medicine_batches set quantity=quantity-p_quantity where id=p_batch_id;
- select id into v_dest from public.medicine_batches where pharmacy_id=p_pharmacy_id and branch_id=p_to_branch_id and medicine_id=v_batch.medicine_id and batch_number=v_batch.batch_number for update;
- if v_dest is null then
+ select * into v_dest_batch from public.medicine_batches where pharmacy_id=p_pharmacy_id and branch_id=p_to_branch_id and medicine_id=v_batch.medicine_id and batch_number=v_batch.batch_number for update;
+ if not found then
   insert into public.medicine_batches(pharmacy_id,branch_id,medicine_id,batch_number,expiry_date,quantity,purchase_price,selling_price,status)
   values(p_pharmacy_id,p_to_branch_id,v_batch.medicine_id,v_batch.batch_number,v_batch.expiry_date,p_quantity,v_batch.purchase_price,v_batch.selling_price,v_batch.status)
   returning id into v_dest;
  else
+  if v_dest_batch.status<>'available' or v_dest_batch.expiry_date<>v_batch.expiry_date
+     or v_dest_batch.purchase_price<>v_batch.purchase_price or v_dest_batch.selling_price<>v_batch.selling_price then
+   raise exception 'Destination batch conflicts with existing batch details or status';
+  end if;
+  v_dest:=v_dest_batch.id;
   update public.medicine_batches set quantity=quantity+p_quantity where id=v_dest;
  end if;
  insert into public.stock_transfers(pharmacy_id,transfer_number,from_branch_id,to_branch_id,status,notes,created_by)
