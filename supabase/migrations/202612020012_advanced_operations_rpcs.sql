@@ -170,8 +170,7 @@ $$;
 create or replace function public.admin_complete_return(p_return_id uuid,p_approve boolean,p_restock boolean,p_method text default 'cash')
 returns void language plpgsql security definer set search_path=public,pg_temp
 as $$
-declare v_return public.sales_returns%rowtype; v_line public.sales_return_items%rowtype; v_total numeric(12,2):=0;
- v_batch public.medicine_batches%rowtype;
+declare v_return public.sales_returns%rowtype; v_line public.sales_return_items%rowtype; v_total numeric(12,2):=0; v_paid numeric(12,2):=0; v_refunded numeric(12,2):=0; v_invoice_total numeric(12,2):=0;
 begin
  select * into v_return from public.sales_returns where id=p_return_id for update;
  if not found or not public.has_pharmacy_role(v_return.pharmacy_id,array['owner','admin','pharmacist','billing']) then raise exception 'Return not found or not authorised'; end if;
@@ -192,9 +191,19 @@ begin
   end if;
   v_total:=v_total+v_line.refund_amount;
  end loop;
+ select coalesce(sum(amount),0) into v_paid from public.payments where invoice_id=v_return.invoice_id;
+ select coalesce(sum(r.amount),0) into v_refunded
+   from public.refunds r join public.sales_returns sr on sr.id=r.return_id
+   where sr.invoice_id=v_return.invoice_id;
+ select total into v_invoice_total from public.invoices where id=v_return.invoice_id;
+ if v_paid < v_refunded+v_total then raise exception 'Refund cannot exceed the amount actually paid'; end if;
  insert into public.refunds(pharmacy_id,return_id,method,amount,created_by)
  values(v_return.pharmacy_id,p_return_id,p_method,v_total,auth.uid());
  update public.sales_returns set status='completed',completed_at=now() where id=p_return_id;
+ update public.invoices set
+   status=case when v_refunded+v_total>=v_invoice_total then 'refunded' else 'partially_refunded' end,
+   payment_status=case when v_refunded+v_total>=v_paid then 'refunded' else 'partial' end
+ where id=v_return.invoice_id;
  insert into public.audit_logs(pharmacy_id,actor_user_id,action,entity_type,entity_id,details)
  values(v_return.pharmacy_id,auth.uid(),'return_completed','sales_return',p_return_id,jsonb_build_object('refund_amount',v_total,'restocked',p_restock));
 end;
