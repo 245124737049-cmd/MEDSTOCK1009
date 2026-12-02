@@ -33,6 +33,8 @@ The portals require the normalized Supabase schema and are not enabled by the le
    - `supabase/migrations/202612020008_security_and_pos_hardening.sql`
    - `supabase/migrations/202612020009_rpc_only_write_grants.sql`
    - `supabase/migrations/202612020010_delivery_privacy_fixes.sql`
+   - `supabase/migrations/202612020011_advanced_operations_schema.sql`
+   - `supabase/migrations/202612020012_advanced_operations_rpcs.sql`
 4. Configure Supabase Authentication email sign-in and the allowed redirect URLs for the deployed `customer.html` and `driver.html` pages.
 5. Create the pharmacy row, owner membership, branches and normalized medicine/batch records. The existing anonymous JSON workspace is not automatically migrated into these tables.
 6. Mark a pharmacy public only after its owner approves customer ordering. Public directory/catalogue functions intentionally return only limited fields and never batch purchase prices.
