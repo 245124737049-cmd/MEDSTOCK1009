@@ -59,7 +59,7 @@ The portals require the normalized Supabase schema and are not enabled by the le
 ## Verification
 
 - GitHub Actions runs JavaScript syntax checks, PostgreSQL SQL parsing for all migrations, and a frontend secret-marker check.
-- `tests/MEDSTOCK-3-ACCEPTANCE-TESTS.md` contains the 25 required database/browser acceptance scenarios. These have not been executed against your Supabase project; do not treat the checklist as passing test results.
+- `tests/MEDSTOCK-3-ACCEPTANCE-TESTS.md` contains 36 required database/browser acceptance scenarios, including advanced operations. These have not been executed against your Supabase project; do not treat the checklist as passing test results.
 
 ## Local preview
 
