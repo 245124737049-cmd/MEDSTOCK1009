@@ -250,12 +250,22 @@ create index if not exists idx_notifications_user on public.notifications(recipi
 
 create or replace function public.is_pharmacy_member(target_pharmacy uuid)
 returns boolean language sql stable security definer set search_path=public
-as $$
+as $
   select exists (
     select 1 from public.pharmacy_members pm
     where pm.pharmacy_id=target_pharmacy and pm.user_id=auth.uid() and pm.active=true
   );
-$$;
+$;
+
+create or replace function public.has_pharmacy_role(target_pharmacy uuid, allowed_roles text[])
+returns boolean language sql stable security definer set search_path=public
+as $
+  select exists (
+    select 1 from public.pharmacy_members pm
+    where pm.pharmacy_id=target_pharmacy and pm.user_id=auth.uid()
+      and pm.active=true and pm.role = any(allowed_roles)
+  );
+$;
 
 alter table public.pharmacies enable row level security;
 alter table public.pharmacy_members enable row level security;
@@ -294,15 +304,71 @@ create policy owner_manage_memberships on public.pharmacy_members for all to aut
 using (exists(select 1 from public.pharmacies p where p.id=pharmacy_id and p.owner_user_id=auth.uid()))
 with check (exists(select 1 from public.pharmacies p where p.id=pharmacy_id and p.owner_user_id=auth.uid()));
 
-do $$
+-- Role-scoped policies: delivery personnel do not inherit access to all pharmacy records.
+do $
 declare t text;
 begin
   foreach t in array array['branches','medicines','medicine_batches','stock_movements','suppliers','customers','invoices','payments','customer_orders','deliveries','delivery_status_history','driver_locations','notifications','audit_logs']
   loop
     execute format('drop policy if exists pharmacy_member_access on public.%I',t);
-    execute format('create policy pharmacy_member_access on public.%I for all to authenticated using (public.is_pharmacy_member(pharmacy_id)) with check (public.is_pharmacy_member(pharmacy_id))',t);
   end loop;
-end $$;
+end $;
+
+create policy branch_staff_access on public.branches for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing','delivery_manager']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing','delivery_manager']));
+
+create policy medicine_staff_access on public.medicines for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory']));
+
+create policy batch_staff_access on public.medicine_batches for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory']));
+
+create policy stock_staff_access on public.stock_movements for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory']));
+
+create policy supplier_staff_access on public.suppliers for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','inventory']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','inventory']));
+
+create policy customer_staff_access on public.customers for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']));
+
+create policy invoice_staff_access on public.invoices for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing']));
+
+create policy payment_staff_access on public.payments for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','billing']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','billing']));
+
+create policy order_staff_access on public.customer_orders for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']));
+
+create policy delivery_manager_access on public.deliveries for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid())
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid());
+
+create policy delivery_history_access on public.delivery_status_history for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()));
+
+create policy driver_location_access on public.driver_locations for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid())
+with check ((public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid()) and exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=driver_user_id and d.location_sharing=true and d.status in ('accepted','picked_up','out_for_delivery','arrived')));
+
+create policy notification_recipient_access on public.notifications for all to authenticated
+using (recipient_user_id=auth.uid() or public.has_pharmacy_role(pharmacy_id,array['owner','admin']))
+with check (recipient_user_id=auth.uid() or public.has_pharmacy_role(pharmacy_id,array['owner','admin']));
+
+create policy audit_admin_access on public.audit_logs for all to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin']));
 
 drop policy if exists invoice_items_member_access on public.invoice_items;
 create policy invoice_items_member_access on public.invoice_items for all to authenticated
@@ -335,8 +401,8 @@ declare
   v_price numeric(12,2);
   v_subtotal numeric(12,2):=0;
 begin
-  if not public.is_pharmacy_member(p_pharmacy_id) then
-    raise exception 'Not authorised for this pharmacy';
+  if not public.has_pharmacy_role(p_pharmacy_id,array['owner','admin','pharmacist','billing']) then
+    raise exception 'Not authorised to complete sales for this pharmacy';
   end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 then
     raise exception 'Invoice requires at least one item';
