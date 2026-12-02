@@ -305,14 +305,14 @@ using (exists(select 1 from public.pharmacies p where p.id=pharmacy_id and p.own
 with check (exists(select 1 from public.pharmacies p where p.id=pharmacy_id and p.owner_user_id=auth.uid()));
 
 -- Role-scoped policies: delivery personnel do not inherit access to all pharmacy records.
-do $
+do $$
 declare t text;
 begin
   foreach t in array array['branches','medicines','medicine_batches','stock_movements','suppliers','customers','invoices','payments','customer_orders','deliveries','delivery_status_history','driver_locations','notifications','audit_logs']
   loop
     execute format('drop policy if exists pharmacy_member_access on public.%I',t);
   end loop;
-end $;
+end $$;
 
 create policy branch_staff_access on public.branches for all to authenticated
 using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','inventory','billing','delivery_manager']))
