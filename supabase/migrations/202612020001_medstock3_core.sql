@@ -413,14 +413,14 @@ using (exists(select 1 from public.customer_orders o join public.customers c on 
 
 -- Delivery staff can change only permitted workflow states through a checked RPC.
 -- They cannot directly edit assignment, OTP hash, or location-sharing controls.
-revoke update, delete on public.deliveries from authenticated;
-grant select on public.deliveries to authenticated;
+revoke delete on public.deliveries from authenticated;
+grant select, update on public.deliveries to authenticated;
 
 drop policy if exists delivery_history_access on public.delivery_status_history;
 create policy delivery_history_read_access on public.delivery_status_history for select to authenticated
 using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()));
 create policy delivery_history_insert_access on public.delivery_status_history for insert to authenticated
-with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()));
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']));
 
 revoke update, delete on public.delivery_status_history from authenticated;
 grant select, insert on public.delivery_status_history to authenticated;
