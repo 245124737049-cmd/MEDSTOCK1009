@@ -250,22 +250,22 @@ create index if not exists idx_notifications_user on public.notifications(recipi
 
 create or replace function public.is_pharmacy_member(target_pharmacy uuid)
 returns boolean language sql stable security definer set search_path=public
-as $
+as $$
   select exists (
     select 1 from public.pharmacy_members pm
     where pm.pharmacy_id=target_pharmacy and pm.user_id=auth.uid() and pm.active=true
   );
-$;
+$$;
 
 create or replace function public.has_pharmacy_role(target_pharmacy uuid, allowed_roles text[])
 returns boolean language sql stable security definer set search_path=public
-as $
+as $$
   select exists (
     select 1 from public.pharmacy_members pm
     where pm.pharmacy_id=target_pharmacy and pm.user_id=auth.uid()
       and pm.active=true and pm.role = any(allowed_roles)
   );
-$;
+$$;
 
 alter table public.pharmacies enable row level security;
 alter table public.pharmacy_members enable row level security;
@@ -440,7 +440,7 @@ grant select, insert on public.driver_locations to authenticated;
 
 create or replace function public.driver_set_delivery_status(p_delivery_id uuid,p_new_status text,p_note text default null)
 returns void language plpgsql security definer set search_path=public
-as $
+as $$
 declare v public.deliveries%rowtype;
 begin
   select * into v from public.deliveries where id=p_delivery_id for update;
@@ -464,11 +464,11 @@ begin
   insert into public.delivery_status_history(pharmacy_id,delivery_id,status,note,changed_by)
   values(v.pharmacy_id,p_delivery_id,p_new_status,p_note,auth.uid());
 end;
-$;
+$$;
 
 create or replace function public.create_delivery_otp(p_delivery_id uuid)
 returns text language plpgsql security definer set search_path=public
-as $
+as $$
 declare v public.deliveries%rowtype; v_otp text;
 begin
   select * into v from public.deliveries where id=p_delivery_id for update;
@@ -479,11 +479,11 @@ begin
   update public.deliveries set otp_hash=crypt(v_otp,gen_salt('bf')) where id=p_delivery_id;
   return v_otp;
 end;
-$;
+$$;
 
 create or replace function public.complete_delivery_with_otp(p_delivery_id uuid,p_otp text)
 returns void language plpgsql security definer set search_path=public
-as $
+as $$
 declare v public.deliveries%rowtype;
 begin
   select * into v from public.deliveries where id=p_delivery_id for update;
@@ -496,11 +496,11 @@ begin
   insert into public.delivery_status_history(pharmacy_id,delivery_id,status,note,changed_by)
   values(v.pharmacy_id,p_delivery_id,'delivered','Customer OTP verified',auth.uid());
 end;
-$;
+$$;
 
 create or replace function public.record_driver_location(p_delivery_id uuid,p_latitude double precision,p_longitude double precision,p_accuracy_m double precision default null)
 returns void language plpgsql security definer set search_path=public
-as $
+as $$
 declare v public.deliveries%rowtype;
 begin
   select * into v from public.deliveries where id=p_delivery_id for update;
@@ -515,7 +515,7 @@ begin
   values(v.pharmacy_id,p_delivery_id,auth.uid(),p_latitude,p_longitude,p_accuracy_m);
   update public.deliveries set last_location_at=now() where id=p_delivery_id;
 end;
-$;
+$$;
 
 revoke all on function public.driver_set_delivery_status(uuid,text,text) from public,anon;
 revoke all on function public.create_delivery_otp(uuid) from public,anon;
