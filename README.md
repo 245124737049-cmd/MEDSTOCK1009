@@ -30,6 +30,8 @@ The portals require the normalized Supabase schema and are not enabled by the le
    - `supabase/migrations/202612020005_public_pickup_directory.sql`
    - `supabase/migrations/202612020006_pharmacy_operations_rpcs.sql`
    - `supabase/migrations/202612020007_pharmacy_settings.sql`
+   - `supabase/migrations/202612020008_security_and_pos_hardening.sql`
+   - `supabase/migrations/202612020009_rpc_only_write_grants.sql`
 4. Configure Supabase Authentication email sign-in and the allowed redirect URLs for the deployed `customer.html` and `driver.html` pages.
 5. Create the pharmacy row, owner membership, branches and normalized medicine/batch records. The existing anonymous JSON workspace is not automatically migrated into these tables.
 6. Mark a pharmacy public only after its owner approves customer ordering. Public directory/catalogue functions intentionally return only limited fields and never batch purchase prices.
@@ -41,7 +43,8 @@ The portals require the normalized Supabase schema and are not enabled by the le
 - The migrations are additive and do not drop the legacy `medstock_workspace` table. Nevertheless, take a backup and review SQL before execution.
 - Do not paste a Supabase service-role/secret key into browser code or chat. The frontend must use only the publishable key.
 - Driver location is shared only when the driver presses the one-time location button. It is not continuous live GPS tracking.
-- The new `admin.html` provides the first pharmacy-side workflow for order review, driver membership/assignment, location-sharing control and OTP issuance. Driver accounts still need to be created in Supabase Auth first.
+- The new `admin.html` provides the pharmacy-side workflow for pharmacy setup, medicine batch intake, order review, driver membership/assignment, location-sharing control and OTP issuance. Driver accounts still need to be created in Supabase Auth first.
+- Normalized database writes are restricted to role-checked transactional RPCs. The pharmacy workspace at `index.html` still uses the separate legacy JSONB model; it is not yet migrated to these normalized tables, so the two workspaces must not be represented as one synchronized dataset.
 - Delivery completion requires a six-digit OTP generated and securely given to the customer by an authorised pharmacy workflow. That admin OTP issuance screen is not yet implemented.
 - Customer orders are requests, not confirmed prescriptions or fulfilled sales. Pharmacy review is required.
 - No automated SMS/WhatsApp provider is configured. Email magic links require Supabase email authentication and redirect configuration.
