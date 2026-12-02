@@ -25,6 +25,8 @@ The portals require the normalized Supabase schema and are not enabled by the le
    - `supabase/migrations/202612020001_medstock3_core.sql`
    - `supabase/migrations/202612020002_medstock3_portal_rpcs.sql`
    - `supabase/migrations/202612020003_medstock3_table_grants.sql`
+   - `supabase/migrations/202612020004_atomic_customer_orders.sql`
+   - `supabase/migrations/202612020005_public_pickup_directory.sql`
 4. Configure Supabase Authentication email sign-in and the allowed redirect URLs for the deployed `customer.html` and `driver.html` pages.
 5. Create the pharmacy row, owner membership, branches and normalized medicine/batch records. The existing anonymous JSON workspace is not automatically migrated into these tables.
 6. Mark a pharmacy public only after its owner approves customer ordering. Public directory/catalogue functions intentionally return only limited fields and never batch purchase prices.
@@ -40,6 +42,8 @@ The portals require the normalized Supabase schema and are not enabled by the le
 - Delivery completion requires a six-digit OTP generated and securely given to the customer by an authorised pharmacy workflow. That admin OTP issuance screen is not yet implemented.
 - Customer orders are requests, not confirmed prescriptions or fulfilled sales. Pharmacy review is required.
 - No automated SMS/WhatsApp provider is configured. Email magic links require Supabase email authentication and redirect configuration.
+- Customer order requests are submitted through a database transaction. The server validates pharmacy eligibility, medicine ownership, available non-expired batch quantity and current selling price; client-submitted prices are ignored. Requests do not reserve stock or create a sale until pharmacy staff accept and process them.
+- Public pharmacy discovery includes pickup-only pharmacies; home-delivery selection is disabled where the pharmacy has not enabled delivery.
 - The customer portal currently displays medicines from normalized batch records; it does not read the legacy JSON workspace.
 - A live browser test, Supabase migration execution, normalized-data migration, and production security review have not been performed.
 
