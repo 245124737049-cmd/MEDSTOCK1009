@@ -38,6 +38,10 @@
         <button class="nav" data-page="customers">♙ <span>Customers & delivery</span></button>
         <button class="nav" data-page="medicine">✚ <span>Medicine information</span></button>
         <button class="nav" data-page="reports">▥ <span>Reports & insights</span></button>
+        <button class="nav" data-page="expiry">◷ <span>Expiry rescue</span></button>
+        <button class="nav" data-page="intelligence">✧ <span>Intelligence centre</span></button>
+        <button class="nav" data-page="dispatch">⌖ <span>Delivery command</span></button>
+        <button class="nav" data-page="finance">₹ <span>Finance insights</span></button>
       </nav>
       <div class="side-bottom"><div class="secure">● Supabase cloud workspace</div><button id="switchPharmacy" class="text-btn">Home delivery settings</button></div>
     </aside>
@@ -97,6 +101,28 @@
         <div class="stats"><div class="stat"><span>Inventory sale value</span><b id="reportStockValue">₹0</b><small>Current quantity × sale price</small></div><div class="stat"><span>Invoices created</span><b id="reportInvoices">0</b><small>All saved invoices</small></div><div class="stat"><span>Units in stock</span><b id="reportUnits">0</b><small>Across all medicines</small></div><div class="stat"><span>Customers</span><b id="reportCustomers">0</b><small>Saved customer records</small></div></div>
         <div class="panel"><h3>Stock health</h3><div id="stockHealth" class="health-bars"></div></div>
         <div class="panel"><h3>Recent sales</h3><div id="salesReport" class="empty">No sales data yet.</div></div>
+      </section>
+      <section id="expiryPage" class="page hidden">
+        <div class="section-intro"><div><h3>Expiry rescue centre</h3><p>Prioritise near-expiry, expired, low-stock and quarantined batches from your actual inventory.</p></div><button class="outline" id="expiryRefresh">Refresh analysis</button></div>
+        <div class="stats"><div class="stat"><span>Expiring in 30 days</span><b id="expiry30">0</b><small>Review these batches first</small></div><div class="stat"><span>Expiring in 90 days</span><b id="expiry90">0</b><small>Upcoming expiry exposure</small></div><div class="stat"><span>Expired stock records</span><b id="expiryExpired">0</b><small>Must not be sold</small></div><div class="stat"><span>Low stock records</span><b id="expiryLow">0</b><small>Reorder review</small></div></div>
+        <div class="panel"><div class="panel-head"><div><h3>Action queue</h3><p>Quarantine is a local workspace flag in this first upgrade; the secure batch-level database workflow is introduced by the migration.</p></div></div><div id="expiryRescueRows" class="empty">No inventory actions required.</div></div>
+      </section>
+      <section id="intelligencePage" class="page hidden">
+        <div class="section-intro"><div><h3>MEDSTOCK intelligence</h3><p>Free, rule-based business analysis using the records saved in this pharmacy workspace. It is transparent data analysis, not a paid generative AI service.</p></div></div>
+        <div class="panel"><form id="insightForm" class="toolbar"><input id="insightQuestion" placeholder="Ask: Which medicines are low in stock? What were today's sales?" aria-label="Ask a question about pharmacy data"><button class="primary" type="submit">Analyse</button></form><div id="insightAnswer" class="note">This first intelligence layer uses free algorithms and your real records. Ask about stock, expiry, sales, inventory value or pending deliveries.</div></div>
+        <div class="grid-two"><div class="panel"><h3>Inventory signals</h3><div id="inventorySignals"></div></div><div class="panel"><h3>Sales signals</h3><div id="salesSignals"></div></div></div>
+      </section>
+      <section id="dispatchPage" class="page hidden">
+        <div class="section-intro"><div><h3>Delivery command</h3><p>Coordinate customer requests and delivery status from one operational view.</p></div><button class="primary" id="dispatchAddCustomer">＋ New delivery request</button></div>
+        <div class="stats"><div class="stat"><span>Pending</span><b id="dispatchPending">0</b><small>Awaiting action</small></div><div class="stat"><span>Preparing</span><b id="dispatchPreparing">0</b><small>Being prepared</small></div><div class="stat"><span>Out for delivery</span><b id="dispatchOut">0</b><small>Currently on route</small></div><div class="stat"><span>Delivered</span><b id="dispatchDelivered">0</b><small>Completed requests</small></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Destination</th><th>Status</th><th>Actions</th></tr></thead><tbody id="dispatchRows"></tbody></table></div>
+        <div class="note">This version provides a pharmacy-side dispatch board using saved customer records. Secure driver accounts, GPS sharing and customer live tracking require the authenticated portal workflows in the next delivery phase.</div>
+      </section>
+      <section id="financePage" class="page hidden">
+        <div class="section-intro"><div><h3>Finance intelligence</h3><p>Review recorded sales and inventory purchase value. Estimates are clearly identified.</p></div><button class="outline" id="financeExport">Export sales CSV</button></div>
+        <div class="stats"><div class="stat"><span>All-time recorded sales</span><b id="financeRevenue">₹0</b><small>From completed invoices</small></div><div class="stat"><span>Estimated gross profit</span><b id="financeGross">₹0</b><small>Only where current cost data matches</small></div><div class="stat"><span>Current inventory cost</span><b id="financeInventoryCost">₹0</b><small>Quantity × recorded purchase price</small></div><div class="stat"><span>Invoices</span><b id="financeInvoiceCount">0</b><small>Saved invoice records</small></div></div>
+        <div class="panel"><h3>Sales by month</h3><div id="financeMonthly" class="empty">No completed invoices yet.</div></div>
+        <div class="warning"><b>Accounting note</b><p>These are operational estimates based on entered records, not audited accounts, GST filings or verified net profit.</p></div>
       </section>
     </main>
   </div>
