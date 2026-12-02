@@ -43,14 +43,14 @@ begin
   if p_customer_phone is not null and length(trim(p_customer_phone)) > 20 then
     raise exception 'Phone number is too long';
   end if;
-  if p_fulfilment_type not in ('delivery','pickup') then
+  if p_fulfilment_type is null or p_fulfilment_type not in ('delivery','pickup') then
     raise exception 'Invalid fulfilment type';
   end if;
   if p_fulfilment_type='delivery' and length(trim(coalesce(p_delivery_address,''))) not between 1 and 500 then
     raise exception 'A delivery address is required';
   end if;
-  if p_items is null or jsonb_typeof(p_items)<>'array'
-     or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>50 then
+  if p_items is null or jsonb_typeof(p_items)<>'array' then raise exception 'Order items must be an array'; end if;
+  if jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>50 then
     raise exception 'Add between 1 and 50 order lines';
   end if;
 
