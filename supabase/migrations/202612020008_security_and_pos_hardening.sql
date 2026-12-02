@@ -47,7 +47,7 @@ begin
   if p_invoice_number is null or length(trim(p_invoice_number)) not between 1 and 80 then
     raise exception 'A valid invoice number is required';
   end if;
-  if p_payment_method not in ('cash','upi','card','credit','other') then
+  if p_payment_method is null or p_payment_method not in ('cash','upi','card','credit','other') then
     raise exception 'Unsupported payment method';
   end if;
   if p_branch_id is not null and not exists(
@@ -56,7 +56,8 @@ begin
   if p_customer_id is not null and not exists(
     select 1 from public.customers where id=p_customer_id and pharmacy_id=p_pharmacy_id
   ) then raise exception 'Customer does not belong to this pharmacy'; end if;
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 100 then
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then raise exception 'Invoice items must be an array'; end if;
+  if jsonb_array_length(p_items) not between 1 and 100 then
     raise exception 'Invoice requires between 1 and 100 items';
   end if;
 
