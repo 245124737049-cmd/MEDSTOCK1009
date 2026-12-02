@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MEDSTOCK | Driver Portal</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="portals.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head>
+<body class="portal-body"><main class="portal-shell">
+<header class="portal-header"><a href="index.html" class="portal-brand">✚ MEDSTOCK</a><span>Driver portal</span><a href="customer.html">Customer portal ↗</a></header>
+<section class="portal-hero"><p class="eyebrow">DELIVERY OPERATIONS</p><h1>Your assigned deliveries</h1><p>Sign in with the email attached to your pharmacy driver account.</p></section>
+<section id="authPanel" class="panel portal-panel"><h2>Driver sign-in</h2><form id="authForm" class="portal-form"><input id="email" type="email" required placeholder="Registered driver email"><button class="primary">Send sign-in link</button></form><p id="authMessage" class="note">A pharmacy administrator must create your driver account and assign deliveries.</p></section>
+<section id="driverApp" class="hidden"><div class="panel portal-panel"><div class="portal-section-head"><div><h2>Assigned jobs</h2><p>Only deliveries assigned to your signed-in account are listed.</p></div><button id="refreshJobs" class="outline">Refresh</button></div><div id="jobList" class="portal-cards"></div></div></section>
+<footer class="portal-footer">Location is shared only after you choose to share it for an active assigned delivery.</footer></main>
+<script>window.MEDSTOCK_SUPABASE_URL="https://bgqvtyezqvtetgtzhngf.supabase.co";window.MEDSTOCK_SUPABASE_PUBLISHABLE_KEY="sb_publishable_lV_HkCtzUNMNfLBpzJgcrQ_lythwM14";</script><script src="driver.js"></script></body></html>
