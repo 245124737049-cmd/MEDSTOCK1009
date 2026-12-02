@@ -1,5 +1,5 @@
 const sb=window.supabase.createClient(window.MEDSTOCK_SUPABASE_URL,window.MEDSTOCK_SUPABASE_PUBLISHABLE_KEY);
-const $=s=>document.querySelector(s);let user=null,selectedPharmacy=null,catalog=[],cart=[];
+const $=s=>document.querySelector(s);let user=null,selectedPharmacy=null,catalog=[],cart=[],pendingRequestKey=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+Number(n||0).toFixed(2);
 function msg(t){$('#authMessage').textContent=t}
@@ -19,7 +19,7 @@ $('#placeOrder').onclick=async()=>{
  if(type==='delivery'&&!address)return alert('Enter your delivery address.');
  const button=$('#placeOrder');button.disabled=true;button.textContent='Submitting securely…';
  try{
-  const requestKey=crypto.randomUUID();
+  pendingRequestKey=pendingRequestKey||crypto.randomUUID();
   const {data,error}=await sb.rpc('create_customer_order',{
    p_pharmacy_id:selectedPharmacy.pharmacy_id,
    p_customer_name:name,
@@ -27,12 +27,12 @@ $('#placeOrder').onclick=async()=>{
    p_delivery_address:address||null,
    p_fulfilment_type:type,
    p_items:cart.map(x=>({medicine_id:x.medicine_id,quantity:x.quantity})),
-   p_request_key:requestKey
+   p_request_key:pendingRequestKey
   });
   if(error)throw error;
   const made=Array.isArray(data)?data[0]:data;
   if(!made?.order_id||!made?.order_number)throw new Error('The pharmacy did not return an order confirmation. Refresh your order history before retrying.');
-  cart=[];renderCart();
+  pendingRequestKey=null;cart=[];renderCart();
   alert('Order request '+made.order_number+' sent to '+selectedPharmacy.pharmacy_name+'.');
   await loadOrders();
  }catch(error){alert(error.message||'Could not submit the order.');}
