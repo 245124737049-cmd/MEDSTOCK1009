@@ -33,3 +33,19 @@ Run these tests only against a separate Supabase development project with dispos
 ## Not yet verified
 
 The repository branch has not yet been run against a Supabase development database or browser automation environment. These cases are acceptance criteria, not claims that the tests have passed.
+
+## Additional advanced-operations scenarios
+
+| # | Scenario | Expected result |
+|---:|---|---|
+| 26 | Create purchase order for a pharmacy-owned supplier and medicine | Order and all lines are created atomically; cross-pharmacy IDs are rejected. |
+| 27 | Partially receive a purchase order | Only received quantities increase; batch and purchase movement are recorded; order remains partially received. |
+| 28 | Receive a repeated batch number with different expiry or prices | Receipt is rejected; no quantity or purchase movement is changed. |
+| 29 | Transfer stock between two branches | Source and destination quantities plus paired transfer movements commit together. |
+| 30 | Transfer expired, recalled or insufficient stock | Transfer is rejected without changing either branch. |
+| 31 | Create a batch recall | Matching batches become recalled and disappear from sale/catalogue eligibility. |
+| 32 | Create and complete a sales return | Return quantity cannot exceed quantity sold; refund is capped at actual payment; restock is recorded only when approved and safe. |
+| 33 | Award/redeem loyalty points | Ledger and balance update atomically; redemption cannot make balance negative. |
+| 34 | Clock in twice or clock out without an open shift | Duplicate open shift and invalid clock-out are rejected. |
+| 35 | Assign and complete a staff reminder | Only the assigned staff member or pharmacy owner/admin can complete it. |
+| 36 | Record expense as billing/inventory role | Database rejects the action; only owner/admin can record expenses. |
