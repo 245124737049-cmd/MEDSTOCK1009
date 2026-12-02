@@ -371,14 +371,39 @@ using (public.has_pharmacy_role(pharmacy_id,array['owner','admin']))
 with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin']));
 
 drop policy if exists invoice_items_member_access on public.invoice_items;
-create policy invoice_items_member_access on public.invoice_items for all to authenticated
-using (exists(select 1 from public.invoices i where i.id=invoice_id and public.is_pharmacy_member(i.pharmacy_id)))
-with check (exists(select 1 from public.invoices i where i.id=invoice_id and public.is_pharmacy_member(i.pharmacy_id)));
+create policy invoice_items_staff_access on public.invoice_items for all to authenticated
+using (exists(select 1 from public.invoices i where i.id=invoice_id and public.has_pharmacy_role(i.pharmacy_id,array['owner','admin','pharmacist','billing'])))
+with check (exists(select 1 from public.invoices i where i.id=invoice_id and public.has_pharmacy_role(i.pharmacy_id,array['owner','admin','pharmacist','billing'])));
 
 drop policy if exists order_items_member_access on public.customer_order_items;
-create policy order_items_member_access on public.customer_order_items for all to authenticated
-using (exists(select 1 from public.customer_orders o where o.id=order_id and public.is_pharmacy_member(o.pharmacy_id)))
-with check (exists(select 1 from public.customer_orders o where o.id=order_id and public.is_pharmacy_member(o.pharmacy_id)));
+create policy order_items_staff_access on public.customer_order_items for all to authenticated
+using (exists(select 1 from public.customer_orders o where o.id=order_id and public.has_pharmacy_role(o.pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager'])))
+with check (exists(select 1 from public.customer_orders o where o.id=order_id and public.has_pharmacy_role(o.pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager'])));
+
+create policy customer_profile_self_select on public.customers for select to authenticated
+using (auth_user_id=auth.uid());
+create policy customer_profile_self_insert on public.customers for insert to authenticated
+with check (auth_user_id=auth.uid() and exists(select 1 from public.pharmacies p where p.id=pharmacy_id and p.is_public=true));
+create policy customer_profile_self_update on public.customers for update to authenticated
+using (auth_user_id=auth.uid()) with check (auth_user_id=auth.uid());
+
+create policy customer_order_self_read on public.customer_orders for select to authenticated
+using (exists(select 1 from public.customers c where c.id=customer_id and c.auth_user_id=auth.uid()));
+create policy customer_order_self_create on public.customer_orders for insert to authenticated
+with check (status='requested' and exists(select 1 from public.customers c where c.id=customer_id and c.auth_user_id=auth.uid() and c.pharmacy_id=pharmacy_id));
+
+create policy customer_order_items_self_read on public.customer_order_items for select to authenticated
+using (exists(select 1 from public.customer_orders o join public.customers c on c.id=o.customer_id where o.id=order_id and c.auth_user_id=auth.uid()));
+create policy customer_order_items_self_create on public.customer_order_items for insert to authenticated
+with check (exists(select 1 from public.customer_orders o join public.customers c on c.id=o.customer_id where o.id=order_id and c.auth_user_id=auth.uid() and o.status='requested'));
+
+create policy assigned_driver_order_read on public.customer_orders for select to authenticated
+using (exists(select 1 from public.deliveries d where d.order_id=id and d.driver_user_id=auth.uid()));
+create policy assigned_driver_order_items_read on public.customer_order_items for select to authenticated
+using (exists(select 1 from public.customer_orders o join public.deliveries d on d.order_id=o.id where o.id=order_id and d.driver_user_id=auth.uid()));
+
+create policy customer_delivery_self_read on public.deliveries for select to authenticated
+using (exists(select 1 from public.customer_orders o join public.customers c on c.id=o.customer_id where o.id=order_id and c.auth_user_id=auth.uid()));
 
 -- Transactional sale RPC: the caller supplies the exact selected batch and quantity.
 -- Each batch is locked, expiry/quarantine is checked, and stock is deducted once.
