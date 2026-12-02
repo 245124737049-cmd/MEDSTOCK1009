@@ -350,9 +350,15 @@ create policy order_staff_access on public.customer_orders for all to authentica
 using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']))
 with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']));
 
-create policy delivery_manager_access on public.deliveries for all to authenticated
-using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid())
-with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid());
+create policy delivery_read_access on public.deliveries for select to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid());
+
+create policy delivery_manager_insert on public.deliveries for insert to authenticated
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']));
+
+create policy delivery_manager_update on public.deliveries for update to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']))
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']));
 
 create policy delivery_history_access on public.delivery_status_history for all to authenticated
 using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()))
@@ -404,6 +410,121 @@ using (exists(select 1 from public.customer_orders o join public.deliveries d on
 
 create policy customer_delivery_self_read on public.deliveries for select to authenticated
 using (exists(select 1 from public.customer_orders o join public.customers c on c.id=o.customer_id where o.id=order_id and c.auth_user_id=auth.uid()));
+
+-- Delivery staff can change only permitted workflow states through a checked RPC.
+-- They cannot directly edit assignment, OTP hash, or location-sharing controls.
+revoke update, delete on public.deliveries from authenticated;
+grant select on public.deliveries to authenticated;
+
+drop policy if exists delivery_history_access on public.delivery_status_history;
+create policy delivery_history_read_access on public.delivery_status_history for select to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()));
+create policy delivery_history_insert_access on public.delivery_status_history for insert to authenticated
+with check (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or exists(select 1 from public.deliveries d where d.id=delivery_id and d.driver_user_id=auth.uid()));
+
+revoke update, delete on public.delivery_status_history from authenticated;
+grant select, insert on public.delivery_status_history to authenticated;
+
+drop policy if exists driver_location_access on public.driver_locations;
+create policy driver_location_read_access on public.driver_locations for select to authenticated
+using (public.has_pharmacy_role(pharmacy_id,array['owner','admin','delivery_manager']) or driver_user_id=auth.uid());
+create policy driver_location_insert_access on public.driver_locations for insert to authenticated
+with check (
+  driver_user_id=auth.uid()
+  and exists(select 1 from public.deliveries d where d.id=delivery_id and d.pharmacy_id=pharmacy_id
+    and d.driver_user_id=auth.uid() and d.location_sharing=true
+    and d.status in ('accepted','picked_up','out_for_delivery','arrived'))
+);
+revoke update, delete on public.driver_locations from authenticated;
+grant select, insert on public.driver_locations to authenticated;
+
+create or replace function public.driver_set_delivery_status(p_delivery_id uuid,p_new_status text,p_note text default null)
+returns void language plpgsql security definer set search_path=public
+as $
+declare v public.deliveries%rowtype;
+begin
+  select * into v from public.deliveries where id=p_delivery_id for update;
+  if not found or v.driver_user_id<>auth.uid() then raise exception 'Delivery is not assigned to this driver'; end if;
+  if p_new_status not in ('accepted','picked_up','out_for_delivery','arrived','failed') then raise exception 'Unsupported driver status'; end if;
+  if not (
+    (v.status='assigned' and p_new_status='accepted') or
+    (v.status='accepted' and p_new_status in ('picked_up','failed')) or
+    (v.status='picked_up' and p_new_status in ('out_for_delivery','failed')) or
+    (v.status='out_for_delivery' and p_new_status in ('arrived','failed')) or
+    (v.status='arrived' and p_new_status='failed')
+  ) then raise exception 'Invalid delivery status transition'; end if;
+  update public.deliveries set status=p_new_status where id=p_delivery_id;
+  update public.customer_orders set status=case p_new_status
+    when 'accepted' then 'assigned'
+    when 'picked_up' then 'dispatched'
+    when 'out_for_delivery' then 'out_for_delivery'
+    when 'arrived' then 'out_for_delivery'
+    when 'failed' then 'failed' end
+  where id=v.order_id;
+  insert into public.delivery_status_history(pharmacy_id,delivery_id,status,note,changed_by)
+  values(v.pharmacy_id,p_delivery_id,p_new_status,p_note,auth.uid());
+end;
+$;
+
+create or replace function public.create_delivery_otp(p_delivery_id uuid)
+returns text language plpgsql security definer set search_path=public
+as $
+declare v public.deliveries%rowtype; v_otp text;
+begin
+  select * into v from public.deliveries where id=p_delivery_id for update;
+  if not found or not public.has_pharmacy_role(v.pharmacy_id,array['owner','admin','delivery_manager']) then
+    raise exception 'Not authorised to issue delivery OTP';
+  end if;
+  v_otp := lpad((floor(random()*900000)+100000)::integer::text,6,'0');
+  update public.deliveries set otp_hash=crypt(v_otp,gen_salt('bf')) where id=p_delivery_id;
+  return v_otp;
+end;
+$;
+
+create or replace function public.complete_delivery_with_otp(p_delivery_id uuid,p_otp text)
+returns void language plpgsql security definer set search_path=public
+as $
+declare v public.deliveries%rowtype;
+begin
+  select * into v from public.deliveries where id=p_delivery_id for update;
+  if not found or v.driver_user_id<>auth.uid() then raise exception 'Delivery is not assigned to this driver'; end if;
+  if v.status not in ('out_for_delivery','arrived') or v.otp_hash is null or crypt(p_otp,v.otp_hash)<>v.otp_hash then
+    raise exception 'Invalid OTP or delivery is not ready for completion';
+  end if;
+  update public.deliveries set status='delivered',completed_at=now(),location_sharing=false,otp_hash=null where id=p_delivery_id;
+  update public.customer_orders set status='delivered' where id=v.order_id;
+  insert into public.delivery_status_history(pharmacy_id,delivery_id,status,note,changed_by)
+  values(v.pharmacy_id,p_delivery_id,'delivered','Customer OTP verified',auth.uid());
+end;
+$;
+
+create or replace function public.record_driver_location(p_delivery_id uuid,p_latitude double precision,p_longitude double precision,p_accuracy_m double precision default null)
+returns void language plpgsql security definer set search_path=public
+as $
+declare v public.deliveries%rowtype;
+begin
+  select * into v from public.deliveries where id=p_delivery_id for update;
+  if not found or v.driver_user_id<>auth.uid() or not v.location_sharing
+     or v.status not in ('accepted','picked_up','out_for_delivery','arrived') then
+    raise exception 'Location sharing is not authorised for this delivery';
+  end if;
+  if p_latitude not between -90 and 90 or p_longitude not between -180 and 180 then
+    raise exception 'Invalid coordinates';
+  end if;
+  insert into public.driver_locations(pharmacy_id,delivery_id,driver_user_id,latitude,longitude,accuracy_m)
+  values(v.pharmacy_id,p_delivery_id,auth.uid(),p_latitude,p_longitude,p_accuracy_m);
+  update public.deliveries set last_location_at=now() where id=p_delivery_id;
+end;
+$;
+
+revoke all on function public.driver_set_delivery_status(uuid,text,text) from public,anon;
+revoke all on function public.create_delivery_otp(uuid) from public,anon;
+revoke all on function public.complete_delivery_with_otp(uuid,text) from public,anon;
+revoke all on function public.record_driver_location(uuid,double precision,double precision,double precision) from public,anon;
+grant execute on function public.driver_set_delivery_status(uuid,text,text) to authenticated;
+grant execute on function public.create_delivery_otp(uuid) to authenticated;
+grant execute on function public.complete_delivery_with_otp(uuid,text) to authenticated;
+grant execute on function public.record_driver_location(uuid,double precision,double precision,double precision) to authenticated;
 
 -- Transactional sale RPC: the caller supplies the exact selected batch and quantity.
 -- Each batch is locked, expiry/quarantine is checked, and stock is deducted once.
