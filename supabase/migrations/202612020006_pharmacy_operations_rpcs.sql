@@ -32,7 +32,7 @@ begin
   if not public.has_pharmacy_role(p_pharmacy_id,array['owner','admin','pharmacist','inventory']) then raise exception 'Not authorised to manage inventory'; end if;
   if length(trim(coalesce(p_name,''))) not between 1 and 160 then raise exception 'Medicine name is required'; end if;
   if length(trim(coalesce(p_batch_number,''))) not between 1 and 80 then raise exception 'Batch number is required'; end if;
-  if p_expiry_date is null or p_quantity is null or p_quantity<0 or p_purchase_price<0 or p_selling_price<0 then raise exception 'Invalid batch details'; end if;
+  if p_expiry_date is null or p_quantity is null or p_purchase_price is null or p_selling_price is null or p_quantity<0 or p_purchase_price<0 or p_selling_price<0 then raise exception 'Invalid batch details'; end if;
   if p_branch_id is not null and not exists(select 1 from public.branches where id=p_branch_id and pharmacy_id=p_pharmacy_id and active) then raise exception 'Branch does not belong to this pharmacy'; end if;
   select id into v_medicine from public.medicines where pharmacy_id=p_pharmacy_id and lower(name)=lower(trim(p_name)) limit 1;
   if v_medicine is null then
@@ -81,7 +81,7 @@ declare v public.customer_orders%rowtype;
 begin
  select * into v from public.customer_orders where id=p_order_id for update;
  if not found or not public.has_pharmacy_role(v.pharmacy_id,array['owner','admin','pharmacist','billing','delivery_manager']) then raise exception 'Order not found or not authorised'; end if;
- if not (
+ if p_new_status is null or not (
    (v.status='requested' and p_new_status in ('accepted','rejected')) or
    (v.status='accepted' and p_new_status in ('preparing','packed','cancelled')) or
    (v.status='preparing' and p_new_status in ('packed','cancelled')) or
