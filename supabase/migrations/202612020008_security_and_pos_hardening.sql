@@ -107,9 +107,13 @@ begin
     v_list_total := v_list_total + v_qty*v_batch.selling_price;
   end loop;
 
-  update public.invoices set subtotal=v_list_total,discount=v_list_total-v_subtotal,total=v_subtotal,status='completed' where id=v_invoice_id;
-  insert into public.payments(pharmacy_id,invoice_id,method,amount)
-  values(p_pharmacy_id,v_invoice_id,p_payment_method,v_subtotal);
+  update public.invoices set subtotal=v_list_total,discount=v_list_total-v_subtotal,total=v_subtotal,status='completed',
+    payment_status=case when p_payment_method='credit' then 'unpaid' else 'paid' end
+  where id=v_invoice_id;
+  if p_payment_method<>'credit' then
+    insert into public.payments(pharmacy_id,invoice_id,method,amount)
+    values(p_pharmacy_id,v_invoice_id,p_payment_method,v_subtotal);
+  end if;
   insert into public.audit_logs(pharmacy_id,actor_user_id,action,entity_type,entity_id,details)
   values(p_pharmacy_id,auth.uid(),'sale_completed','invoice',v_invoice_id,jsonb_build_object('total',v_subtotal,'discount',v_list_total-v_subtotal));
   return v_invoice_id;
