@@ -102,7 +102,12 @@ begin
  if p_driver_user_id is null or not exists(select 1 from auth.users where id=p_driver_user_id) then raise exception 'Driver Auth user does not exist; create the account in Supabase Auth first'; end if;
  insert into public.pharmacy_members(pharmacy_id,user_id,role,active)
  values(p_pharmacy_id,p_driver_user_id,'driver',true)
- on conflict(pharmacy_id,user_id) do update set role='driver',active=true;
+ on conflict(pharmacy_id,user_id) do nothing;
+ if not exists(select 1 from public.pharmacy_members where pharmacy_id=p_pharmacy_id and user_id=p_driver_user_id and role='driver') then
+   raise exception 'This user already has a non-driver role in the pharmacy; use a separate driver account';
+ end if;
+ update public.pharmacy_members set active=true
+ where pharmacy_id=p_pharmacy_id and user_id=p_driver_user_id and role='driver';
 end;
 $$;
 
