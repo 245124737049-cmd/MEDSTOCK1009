@@ -32,6 +32,7 @@ The portals require the normalized Supabase schema and are not enabled by the le
    - `supabase/migrations/202612020007_pharmacy_settings.sql`
    - `supabase/migrations/202612020008_security_and_pos_hardening.sql`
    - `supabase/migrations/202612020009_rpc_only_write_grants.sql`
+   - `supabase/migrations/202612020010_delivery_privacy_fixes.sql`
 4. Configure Supabase Authentication email sign-in and the allowed redirect URLs for the deployed `customer.html` and `driver.html` pages.
 5. Create the pharmacy row, owner membership, branches and normalized medicine/batch records. The existing anonymous JSON workspace is not automatically migrated into these tables.
 6. Mark a pharmacy public only after its owner approves customer ordering. Public directory/catalogue functions intentionally return only limited fields and never batch purchase prices.
@@ -52,6 +53,11 @@ The portals require the normalized Supabase schema and are not enabled by the le
 - Public pharmacy discovery includes pickup-only pharmacies; home-delivery selection is disabled where the pharmacy has not enabled delivery.
 - The customer portal currently displays medicines from normalized batch records; it does not read the legacy JSON workspace.
 - A live browser test, Supabase migration execution, normalized-data migration, and production security review have not been performed.
+
+## Verification
+
+- GitHub Actions runs JavaScript syntax checks, PostgreSQL SQL parsing for all migrations, and a frontend secret-marker check.
+- `tests/MEDSTOCK-3-ACCEPTANCE-TESTS.md` contains the 25 required database/browser acceptance scenarios. These have not been executed against your Supabase project; do not treat the checklist as passing test results.
 
 ## Local preview
 
